@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">Tasleem AI</string>
+    <string name="app_tagline">Intelligent Personal Assistant</string>
+    <string name="cd_back">Navigate back</string>
+    <string name="cd_app_emblem">Tasleem AI emblem</string>
+    <string name="cd_neural_orb">Tasleem AI glowing orbital artwork</string>
+    <string name="cd_hero_banner">Tasleem AI decorative light ribbons banner</string>
+    <string name="cd_theme_toggle">Toggle light and dark theme</string>
+    <string name="cd_search">Search</string>
+    <string name="cd_clear_search">Clear search</string>
+    <string name="cd_new_chat">Start new conversation</string>
+    <string name="cd_send_message">Send message</string>
+    <string name="cd_voice_input">Voice assistant</string>
+    <string name="cd_attach_file">Attach image or document</string>
+    <string name="cd_settings">Open settings</string>
+</resources>

@@ -1,5 +1,6 @@
 package com.example.ui.screens.entry
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -29,37 +30,33 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Translate
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -73,21 +70,19 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.core.auth.AuthController
 import com.example.core.i18n.LocalAppStrings
 import com.example.core.i18n.SupportedLanguages
 import com.example.ui.components.AmbientGlowBackdrop
 import com.example.ui.components.GradientActionButton
-import com.example.ui.components.PhaseIntegrationBanner
 import com.example.ui.components.TasleemSurfaceCard
 import com.example.ui.theme.TasleemThemeTokens
 import kotlinx.coroutines.delay
@@ -97,7 +92,9 @@ import kotlinx.coroutines.launch
 fun SplashScreen(
   isPreferencesLoaded: Boolean,
   hasCompletedOnboarding: Boolean,
+  isSignedIn: Boolean,
   onNavigateToOnboarding: () -> Unit,
+  onNavigateToAuth: () -> Unit,
   onNavigateToHome: () -> Unit,
 ) {
   val strings = LocalAppStrings.current
@@ -112,10 +109,14 @@ fun SplashScreen(
     label = "orb_scale",
   )
 
-  LaunchedEffect(isPreferencesLoaded) {
+  LaunchedEffect(isPreferencesLoaded, hasCompletedOnboarding, isSignedIn) {
     if (isPreferencesLoaded) {
-      delay(1150L)
-      if (hasCompletedOnboarding) onNavigateToHome() else onNavigateToOnboarding()
+      delay(950L)
+      when {
+        !hasCompletedOnboarding -> onNavigateToOnboarding()
+        !isSignedIn -> onNavigateToAuth()
+        else -> onNavigateToHome()
+      }
     }
   }
 
@@ -182,7 +183,7 @@ fun SplashScreen(
         border = BorderStroke(1.dp, TasleemThemeTokens.extended.cardBorder),
       ) {
         Text(
-          text = strings.phaseBadge,
+          text = "CLOUD SYNC • GEMINI AI",
           style = MaterialTheme.typography.labelSmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
@@ -354,7 +355,6 @@ fun OnboardingScreen(
         }
       }
 
-      // Page indicator dots
       Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -398,15 +398,29 @@ fun OnboardingScreen(
 
 @Composable
 fun AuthScreen(
-  onContinueToHome: () -> Unit,
+  authController: AuthController,
+  isOnline: Boolean,
+  onAuthSuccess: () -> Unit,
 ) {
   val strings = LocalAppStrings.current
-  var selectedTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Sign In, 1 = Register
-  var fullName by rememberSaveable { mutableStateOf("") }
-  var email by rememberSaveable { mutableStateOf("") }
-  var password by rememberSaveable { mutableStateOf("") }
-  var passwordVisible by rememberSaveable { mutableStateOf(false) }
-  var statusFeedback by rememberSaveable { mutableStateOf<String?>(null) }
+  val ext = TasleemThemeTokens.extended
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+
+  var isLoading by remember { mutableStateOf(false) }
+  var errorMessage by rememberSaveable { mutableStateOf<String?>(null) }
+
+  // Attempt silent auto-sign-in once when online for previously authorized accounts.
+  LaunchedEffect(isOnline) {
+    if (isOnline) {
+      authController.attemptAutoSignIn(
+        context = context,
+        scope = scope,
+        onAuthSuccess = onAuthSuccess,
+        onUnauthenticated = {},
+      )
+    }
+  }
 
   AmbientGlowBackdrop {
     Box(
@@ -414,178 +428,204 @@ fun AuthScreen(
         .fillMaxSize()
         .statusBarsPadding()
         .navigationBarsPadding(),
-      contentAlignment = Alignment.TopCenter,
+      contentAlignment = Alignment.Center,
     ) {
       Column(
         modifier = Modifier
           .fillMaxSize()
           .widthIn(max = 520.dp)
           .verticalScroll(rememberScrollState())
-          .padding(horizontal = 24.dp, vertical = 20.dp),
+          .padding(horizontal = 24.dp, vertical = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
       ) {
-        Spacer(Modifier.height(8.dp))
-        Image(
-          painter = painterResource(R.drawable.ic_tasleem_mark_1796530466972),
-          contentDescription = stringResource(R.string.cd_app_emblem),
-          contentScale = ContentScale.Crop,
+        Spacer(Modifier.height(12.dp))
+        Box(
           modifier = Modifier
-            .size(68.dp)
-            .clip(RoundedCornerShape(20.dp)),
-        )
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            .size(92.dp)
+            .clip(RoundedCornerShape(26.dp))
+            .background(
+              Brush.radialGradient(
+                listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.25f), Color.Transparent)
+              )
+            ),
+          contentAlignment = Alignment.Center,
+        ) {
+          Image(
+            painter = painterResource(R.drawable.ic_tasleem_mark_1796530466972),
+            contentDescription = stringResource(R.string.cd_app_emblem),
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+              .size(76.dp)
+              .clip(RoundedCornerShape(22.dp)),
+          )
+        }
+
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Text(
             text = strings.welcomeBack,
             style = MaterialTheme.typography.headlineLarge,
             textAlign = TextAlign.Center,
           )
           Text(
-            text = strings.authSubtitle,
+            text = "Sign in with Google to sync your Gemini chats, multilingual preferences, and usage limits securely across devices.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
           )
         }
 
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-          SegmentedButton(
-            selected = selectedTab == 0,
-            onClick = { selectedTab = 0; statusFeedback = null },
-            shape = SegmentedButtonDefaults.itemShape(0, 2),
-            modifier = Modifier.testTag("auth_tab_sign_in"),
-          ) { Text(strings.signIn) }
-          SegmentedButton(
-            selected = selectedTab == 1,
-            onClick = { selectedTab = 1; statusFeedback = null },
-            shape = SegmentedButtonDefaults.itemShape(1, 2),
-            modifier = Modifier.testTag("auth_tab_register"),
-          ) { Text(strings.register) }
+        AnimatedVisibility(visible = !isOnline) {
+          Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = ext.warningContainer,
+            border = BorderStroke(1.dp, ext.warning.copy(alpha = 0.4f)),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Row(
+              modifier = Modifier.padding(14.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              Icon(Icons.Rounded.CloudOff, contentDescription = null, tint = ext.warning)
+              Text(
+                text = "You are offline. Connect to the internet to sign in with Google.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+              )
+            }
+          }
         }
 
         TasleemSurfaceCard(
+          highlighted = true,
           modifier = Modifier.fillMaxWidth(),
           contentPadding = PaddingValues(18.dp),
         ) {
-          Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (selectedTab == 1) {
-              OutlinedTextField(
-                value = fullName,
-                onValueChange = { fullName = it },
-                label = { Text(strings.fullNameLabel) },
-                leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .testTag("auth_name_input"),
-              )
-            }
-            OutlinedTextField(
-              value = email,
-              onValueChange = { email = it },
-              label = { Text(strings.emailLabel) },
-              leadingIcon = { Icon(Icons.Rounded.Email, contentDescription = null) },
-              singleLine = true,
-              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-              shape = RoundedCornerShape(14.dp),
-              modifier = Modifier
-                .fillMaxWidth()
-                .testTag("auth_email_input"),
+          Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            AuthBenefitRow(
+              icon = Icons.Rounded.Sync,
+              title = "Seamless Cloud Sync",
+              subtitle = "Conversations & preferences follow your Google account.",
             )
-            OutlinedTextField(
-              value = password,
-              onValueChange = { password = it },
-              label = { Text(strings.passwordLabel) },
-              leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
-              trailingIcon = {
-                IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                  Icon(
-                    imageVector = if (passwordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                    contentDescription = "Toggle password visibility",
-                  )
-                }
-              },
-              singleLine = true,
-              visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-              shape = RoundedCornerShape(14.dp),
-              modifier = Modifier
-                .fillMaxWidth()
-                .testTag("auth_password_input"),
+            AuthBenefitRow(
+              icon = Icons.Rounded.Lock,
+              title = "Zero-Trust Account Isolation",
+              subtitle = "Strict Firestore ownership rules protect every record.",
             )
-
-            if (statusFeedback != null) {
-              Text(
-                text = statusFeedback!!,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
-              )
-            }
-
-            Spacer(Modifier.height(4.dp))
-            GradientActionButton(
-              text = if (selectedTab == 0) strings.signIn else strings.register,
-              onClick = {
-                statusFeedback = when {
-                  email.isBlank() || !email.contains("@") -> "Please enter a valid email address."
-                  password.length < 6 -> "Password must be at least 6 characters."
-                  else -> "Live Firebase Authentication will be provisioned in Phase 3. Use '${strings.continuePreview}' below to explore Phase 1."
-                }
-              },
-              modifier = Modifier
-                .fillMaxWidth()
-                .testTag("auth_submit_button"),
+            AuthBenefitRow(
+              icon = Icons.Rounded.CloudDone,
+              title = "Online Gemini + Offline Queue",
+              subtitle = "Cached chats stay readable offline; prompts queue safely.",
             )
           }
         }
 
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-          HorizontalDivider(modifier = Modifier.weight(1f))
-          Text("OR", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          HorizontalDivider(modifier = Modifier.weight(1f))
+        AnimatedVisibility(visible = errorMessage != null) {
+          Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+            modifier = Modifier
+              .fillMaxWidth()
+              .testTag("auth_error_banner"),
+          ) {
+            Row(
+              modifier = Modifier.padding(14.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+              Text(
+                text = errorMessage.orEmpty(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.weight(1f),
+              )
+            }
+          }
         }
 
-        OutlinedButton(
+        Button(
           onClick = {
-            statusFeedback = "Google Sign-In via Jetpack Credential Manager connects in Phase 3."
+            errorMessage = null
+            isLoading = true
+            authController.signInWithGoogle(
+              context = context,
+              scope = scope,
+              onAuthSuccess = {
+                isLoading = false
+                onAuthSuccess()
+              },
+              onAuthCancelled = {
+                isLoading = false
+                errorMessage = "Sign-in was cancelled. Select a Google account to continue."
+              },
+              onAuthError = { msg ->
+                isLoading = false
+                errorMessage = msg
+              },
+            )
           },
+          enabled = !isLoading,
           shape = RoundedCornerShape(16.dp),
+          colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+          ),
           modifier = Modifier
             .fillMaxWidth()
-            .height(50.dp)
+            .height(54.dp)
             .testTag("auth_google_button"),
         ) {
-          Text(strings.continueWithGoogle, style = MaterialTheme.typography.labelLarge)
+          if (isLoading) {
+            CircularProgressIndicator(
+              modifier = Modifier.size(22.dp),
+              color = MaterialTheme.colorScheme.onPrimary,
+              strokeWidth = 2.4.dp,
+            )
+            Spacer(Modifier.width(12.dp))
+            Text("Signing in...", style = MaterialTheme.typography.labelLarge)
+          } else {
+            Icon(Icons.Rounded.VerifiedUser, contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(strings.continueWithGoogle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+          }
         }
 
-        PhaseIntegrationBanner(
-          phaseLabel = "Phase 3 • Firebase Auth",
-          title = "Authentication UI Ready",
-          description = "Google Sign-In via Credential Manager & user-isolated Firestore accounts activate in Phase 3. No fake login session is created in Phase 1.",
+        Text(
+          text = "Powered by Firebase Authentication & Jetpack Credential Manager",
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          textAlign = TextAlign.Center,
         )
-
-        TextButton(
-          onClick = onContinueToHome,
-          modifier = Modifier.testTag("auth_continue_preview_button"),
-        ) {
-          Text(
-            text = strings.continuePreview,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-          )
-          Spacer(Modifier.width(4.dp))
-          Icon(
-            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-            contentDescription = null,
-            modifier = Modifier.size(16.dp),
-          )
-        }
       }
+    }
+  }
+}
+
+@Composable
+private fun AuthBenefitRow(
+  icon: ImageVector,
+  title: String,
+  subtitle: String,
+) {
+  Row(
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    Box(
+      modifier = Modifier
+        .size(38.dp)
+        .clip(RoundedCornerShape(11.dp))
+        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)),
+      contentAlignment = Alignment.Center,
+    ) {
+      Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+    }
+    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+      Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
   }
 }

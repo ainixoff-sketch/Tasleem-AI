@@ -25,9 +25,13 @@ object TasleemRoutes {
   const val PROFILE = "profile"
 
   const val CHAT_BASE = "ai_chat"
-  const val CHAT_PATTERN = "ai_chat?modeId={modeId}&prompt={prompt}"
-  fun chat(modeId: String = "general", prompt: String = ""): String =
-    "$CHAT_BASE?modeId=$modeId&prompt=${android.net.Uri.encode(prompt)}"
+  const val CHAT_PATTERN = "ai_chat?conversationId={conversationId}&modeId={modeId}&prompt={prompt}"
+  fun chat(
+    conversationId: String? = null,
+    modeId: String = "general",
+    prompt: String = "",
+  ): String =
+    "$CHAT_BASE?conversationId=${android.net.Uri.encode(conversationId ?: "")}&modeId=$modeId&prompt=${android.net.Uri.encode(prompt)}"
 
   const val VOICE = "voice_assistant"
   const val IMAGE_STUDIO = "image_studio"

@@ -47,20 +47,33 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.core.data.remote.CloudUsageLog
+import com.example.core.data.remote.CloudUserProfile
+import com.example.core.data.remote.UiState
 import com.example.core.i18n.LocalAppStrings
 import com.example.core.model.DevelopmentRoadmap
 import com.example.core.model.PhaseStatus
 import com.example.core.model.SupportFaqs
 import com.example.ui.components.AmbientGlowBackdrop
-import com.example.ui.components.PhaseIntegrationBanner
 import com.example.ui.components.SectionHeader
+import com.example.ui.components.ShimmerSkeletonCard
 import com.example.ui.components.TasleemSurfaceCard
 import com.example.ui.components.TasleemTopBar
 import com.example.ui.theme.TasleemThemeTokens
+import java.text.DateFormat
+import java.util.Date
 
 @Composable
-fun UsageDashboardScreen(onBack: () -> Unit) {
+fun UsageDashboardScreen(
+  profileState: UiState<CloudUserProfile?>,
+  usageLogsState: UiState<List<CloudUsageLog>>,
+  onBack: () -> Unit,
+) {
   val strings = LocalAppStrings.current
+  val profile = (profileState as? UiState.Success)?.data
+  val dailyRequests = profile?.dailyRequestCount ?: 0L
+  val totalTokens = profile?.totalTokensEstimate ?: 0L
+
   AmbientGlowBackdrop {
     Column(
       modifier = Modifier
@@ -69,7 +82,7 @@ fun UsageDashboardScreen(onBack: () -> Unit) {
         .navigationBarsPadding(),
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-      TasleemTopBar(title = strings.usageDashboardTitle, subtitle = "Per-User Protection", onBack = onBack)
+      TasleemTopBar(title = strings.usageDashboardTitle, subtitle = "Live Firestore Telemetry", onBack = onBack)
       LazyColumn(
         modifier = Modifier
           .fillMaxSize()
@@ -77,27 +90,38 @@ fun UsageDashboardScreen(onBack: () -> Unit) {
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
       ) {
+        if (profileState is UiState.Error) {
+          item {
+            TasleemSurfaceCard {
+              Text(
+                text = "Cloud sync warning: ${profileState.message}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+              )
+            }
+          }
+        }
         item {
           UsageMeterCard(
             title = "Daily AI Requests",
-            valueLabel = "0 / 100",
-            helper = "Rate-limited per authenticated user to prevent uncontrolled API usage.",
-            progress = 0f,
+            valueLabel = "$dailyRequests / 100",
+            helper = "Rate-limited per authenticated user (${profile?.lastQuotaDate?.ifBlank { "today" } ?: "today"}).",
+            progress = (dailyRequests / 100f).coerceIn(0f, 1f),
           )
         }
         item {
           UsageMeterCard(
-            title = "Monthly Token Budget",
-            valueLabel = "0 / 500k tokens",
-            helper = "Tracked from live Gemini response metadata once Phase 2 & 3 connect.",
-            progress = 0f,
+            title = "Cumulative Token Estimate",
+            valueLabel = "$totalTokens / 500,000 tokens",
+            helper = "Logged live to Firestore `usage_logs` after every Gemini response.",
+            progress = (totalTokens / 500_000f).coerceIn(0f, 1f),
           )
         }
         item {
           UsageMeterCard(
-            title = "File Upload Storage",
+            title = "File Upload Quota",
             valueLabel = "0 MB / 250 MB",
-            helper = "Single-file upload limit: 20 MB with MIME type verification.",
+            helper = "Single-file upload limit: 20 MB with MIME verification (activates in Phase 4 & 5).",
             progress = 0f,
           )
         }
@@ -116,12 +140,68 @@ fun UsageDashboardScreen(onBack: () -> Unit) {
             }
           }
         }
-        item {
-          PhaseIntegrationBanner(
-            phaseLabel = "Phase 3 • Usage Telemetry",
-            title = "Live Quota Counters Pending",
-            description = "Counters intentionally show 0 in Phase 1 — no mock analytics are injected. Real metrics log to Firestore `usage_logs` in Phase 3.",
-          )
+
+        item { SectionHeader("Recent AI Usage Logs") }
+
+        when (usageLogsState) {
+          is UiState.Loading -> {
+            item { ShimmerSkeletonCard() }
+          }
+          is UiState.Error -> {
+            item {
+              TasleemSurfaceCard {
+                Text(
+                  text = usageLogsState.message,
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.error,
+                )
+              }
+            }
+          }
+          is UiState.Success -> {
+            if (usageLogsState.data.isEmpty()) {
+              item {
+                TasleemSurfaceCard {
+                  Text(
+                    text = "No cloud usage entries recorded yet. Send a Gemini message while online to see live telemetry here.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+              }
+            } else {
+              items(usageLogsState.data.take(15), key = { it.id }) { log ->
+                TasleemSurfaceCard(contentPadding = PaddingValues(14.dp)) {
+                  Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                  ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                      Text(
+                        text = "${log.modeId.replaceFirstChar { it.uppercase() }} • ${log.modelUsed}",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                      )
+                      val whenLabel = log.createdAt?.toDate()?.let {
+                        DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(it)
+                      } ?: log.dayKey
+                      Text(
+                        text = "$whenLabel • ${log.promptChars} in / ${log.responseChars} out chars",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                      )
+                    }
+                    Text(
+                      text = "~${log.estimatedTokens} tok",
+                      style = MaterialTheme.typography.labelMedium,
+                      color = MaterialTheme.colorScheme.primary,
+                    )
+                  }
+                }
+              }
+            }
+          }
         }
       }
     }

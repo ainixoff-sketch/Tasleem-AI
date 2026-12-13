@@ -13,4 +13,9 @@
     <string name="cd_voice_input">Voice assistant</string>
     <string name="cd_attach_file">Attach image or document</string>
     <string name="cd_settings">Open settings</string>
+    <string name="cd_voice_mic_start">Start voice listening</string>
+    <string name="cd_voice_mic_stop">Stop voice listening</string>
+    <string name="cd_voice_interrupt">Interrupt AI speech</string>
+    <string name="cd_remove_image">Remove selected image</string>
+    <string name="cd_selected_image">Selected image for analysis</string>
 </resources>

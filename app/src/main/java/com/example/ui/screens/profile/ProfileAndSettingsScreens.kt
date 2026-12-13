@@ -23,7 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
-import androidx.compose.material.icons.automirrored.rounded.Login
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,6 +48,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -60,11 +62,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.example.R
+import com.example.core.auth.AuthUser
+import com.example.core.data.remote.CloudUserProfile
+import com.example.core.data.remote.UiState
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.LocalAppStrings
 import com.example.core.i18n.SupportedLanguages
@@ -75,13 +82,17 @@ import com.example.ui.components.SectionHeader
 import com.example.ui.components.SettingNavRow
 import com.example.ui.components.TasleemSurfaceCard
 import com.example.ui.components.TasleemTopBar
+import com.example.ui.screens.chat.ConnectivityBadge
 import com.example.ui.theme.TasleemThemeTokens
 
 @Composable
 fun ProfileScreen(
+  authUser: AuthUser,
+  cloudProfileState: UiState<CloudUserProfile?>,
+  isOnline: Boolean,
   preferences: UserPreferences,
   currentLanguage: AppLanguage,
-  onOpenAuth: () -> Unit,
+  onSignOut: () -> Unit,
   onOpenSettings: () -> Unit,
   onOpenLanguage: () -> Unit,
   onOpenUsage: () -> Unit,
@@ -90,6 +101,11 @@ fun ProfileScreen(
 ) {
   val strings = LocalAppStrings.current
   val ext = TasleemThemeTokens.extended
+  var showSignOutDialog by remember { mutableStateOf(false) }
+
+  val cloudProfile = (cloudProfileState as? UiState.Success)?.data
+  val displayName = cloudProfile?.displayName?.takeIf { it.isNotBlank() } ?: authUser.displayName
+  val email = cloudProfile?.email?.takeIf { it.isNotBlank() } ?: authUser.email ?: "Signed in with Google"
 
   Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
@@ -100,13 +116,20 @@ fun ProfileScreen(
       verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
       item {
-        Text(
-          text = strings.profileTitle,
-          style = MaterialTheme.typography.headlineLarge,
-        )
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(
+            text = strings.profileTitle,
+            style = MaterialTheme.typography.headlineLarge,
+          )
+          ConnectivityBadge(isOnline = isOnline)
+        }
       }
 
-      // User profile card
+      // Authenticated user profile card
       item {
         TasleemSurfaceCard(highlighted = true) {
           Row(
@@ -115,38 +138,56 @@ fun ProfileScreen(
           ) {
             Box(
               modifier = Modifier
-                .size(56.dp)
+                .size(58.dp)
                 .clip(CircleShape)
                 .background(Brush.linearGradient(listOf(ext.gradientStart, ext.gradientEnd))),
               contentAlignment = Alignment.Center,
             ) {
-              Icon(
-                imageVector = Icons.Rounded.Person,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(28.dp),
-              )
+              if (!authUser.photoUrl.isNullOrBlank()) {
+                AsyncImage(
+                  model = authUser.photoUrl,
+                  contentDescription = "$displayName profile photo",
+                  contentScale = ContentScale.Crop,
+                  modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape),
+                )
+              } else {
+                Icon(
+                  imageVector = Icons.Rounded.Person,
+                  contentDescription = null,
+                  tint = Color.White,
+                  modifier = Modifier.size(28.dp),
+                )
+              }
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-              Text(strings.guestUser, style = MaterialTheme.typography.titleLarge)
+              Text(displayName, style = MaterialTheme.typography.titleLarge)
               Text(
-                text = strings.guestSubtitle,
+                text = email,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
+              if (cloudProfile != null) {
+                Text(
+                  text = "Today: ${cloudProfile.dailyRequestCount} requests • ${cloudProfile.totalTokensEstimate} est. tokens",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.primary,
+                )
+              }
             }
           }
           Spacer(Modifier.height(14.dp))
           OutlinedButton(
-            onClick = onOpenAuth,
+            onClick = { showSignOutDialog = true },
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier
               .fillMaxWidth()
-              .testTag("profile_open_auth_button"),
+              .testTag("profile_sign_out_button"),
           ) {
-            Icon(Icons.AutoMirrored.Rounded.Login, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.size(8.dp))
-            Text("${strings.signIn} / ${strings.register}")
+            Text("Sign out")
           }
         }
       }
@@ -209,6 +250,30 @@ fun ProfileScreen(
 
       item { Spacer(Modifier.height(16.dp)) }
     }
+  }
+
+  if (showSignOutDialog) {
+    AlertDialog(
+      onDismissRequest = { showSignOutDialog = false },
+      title = { Text("Sign out of Tasleem AI?") },
+      text = { Text("Your cloud chats remain safely stored in Firestore under ${email}. Offline local chats for this account stay cached until you sign back in.") },
+      confirmButton = {
+        TextButton(
+          onClick = {
+            showSignOutDialog = false
+            onSignOut()
+          },
+          modifier = Modifier.testTag("profile_confirm_sign_out"),
+        ) {
+          Text("Sign out", color = MaterialTheme.colorScheme.error)
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { showSignOutDialog = false }) {
+          Text("Cancel")
+        }
+      },
+    )
   }
 }
 

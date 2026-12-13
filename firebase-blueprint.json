@@ -1,0 +1,382 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile, preferences sync, and daily AI usage counters.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Authentication UID of the profile owner."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name from Google Sign-In."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Optional user email address from Google Sign-In."
+        },
+        "photoUrl": {
+          "type": "string",
+          "format": "uri",
+          "description": "Optional Google profile avatar URL."
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "description": "ISO language code for Tasleem AI localization."
+        },
+        "preferredTheme": {
+          "type": "string",
+          "enum": ["DARK", "LIGHT", "SYSTEM"],
+          "description": "Selected app theme mode."
+        },
+        "dailyRequestCount": {
+          "type": "integer",
+          "description": "Number of Gemini AI requests executed on lastQuotaDate."
+        },
+        "lastQuotaDate": {
+          "type": "string",
+          "description": "YYYY-MM-DD date string corresponding to dailyRequestCount."
+        },
+        "totalTokensEstimate": {
+          "type": "integer",
+          "description": "Cumulative estimated tokens consumed by this user."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "preferredLanguage",
+        "preferredTheme",
+        "dailyRequestCount",
+        "lastQuotaDate",
+        "totalTokensEstimate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudConversation": {
+      "title": "CloudConversation",
+      "description": "User-owned Gemini conversation metadata synced across devices.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Conversation title."
+        },
+        "modeId": {
+          "type": "string",
+          "description": "Specialized AI mode identifier."
+        },
+        "pinned": {
+          "type": "boolean",
+          "description": "Whether the conversation is pinned to top."
+        },
+        "lastMessagePreview": {
+          "type": "string",
+          "description": "Short preview of the latest message."
+        },
+        "clientUpdatedAtMs": {
+          "type": "integer",
+          "description": "Client epoch milliseconds for deterministic local/cloud sort parity."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "modeId",
+        "pinned",
+        "lastMessagePreview",
+        "clientUpdatedAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudMessage": {
+      "title": "CloudMessage",
+      "description": "Individual user or Gemini message inside a conversation.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "conversationId": {
+          "type": "string",
+          "description": "Parent conversation document ID."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["USER", "MODEL"],
+          "description": "Message author role."
+        },
+        "text": {
+          "type": "string",
+          "description": "Markdown message content."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["SENT", "QUEUED_OFFLINE", "STOPPED_PARTIAL", "FAILED"],
+          "description": "Delivery or generation status."
+        },
+        "feedback": {
+          "type": "string",
+          "enum": ["NONE", "UP", "DOWN"],
+          "description": "User feedback rating for model responses."
+        },
+        "modelUsed": {
+          "type": "string",
+          "description": "Gemini model identifier used for generation."
+        },
+        "errorMessage": {
+          "type": "string",
+          "description": "Optional error details if generation failed."
+        },
+        "clientCreatedAtMs": {
+          "type": "integer",
+          "description": "Client epoch milliseconds preserving exact turn ordering."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "conversationId",
+        "role",
+        "text",
+        "status",
+        "feedback",
+        "modelUsed",
+        "clientCreatedAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudUsageLog": {
+      "title": "CloudUsageLog",
+      "description": "Per-request AI telemetry entry stored for user usage visibility.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "modeId": {
+          "type": "string",
+          "description": "AI mode identifier."
+        },
+        "modelUsed": {
+          "type": "string",
+          "description": "Gemini model identifier."
+        },
+        "promptChars": {
+          "type": "integer",
+          "description": "Character count of prompt."
+        },
+        "responseChars": {
+          "type": "integer",
+          "description": "Character count of generated response."
+        },
+        "estimatedTokens": {
+          "type": "integer",
+          "description": "Estimated token footprint for telemetry."
+        },
+        "dayKey": {
+          "type": "string",
+          "description": "YYYY-MM-DD UTC/local date key."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "modeId",
+        "modelUsed",
+        "promptChars",
+        "responseChars",
+        "estimatedTokens",
+        "dayKey",
+        "createdAt"
+      ]
+    },
+    "CloudMemory": {
+      "title": "CloudMemory",
+      "description": "User-consented, PII-screened personal memory entries stored privately per user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "content": {
+          "type": "string",
+          "description": "Concise user-approved memory fact or preference (1-500 chars)."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["PREFERENCE", "GOAL", "CONTEXT", "LANGUAGE", "STYLE"],
+          "description": "Memory category tag."
+        },
+        "sourceModeId": {
+          "type": "string",
+          "description": "Originating AI mode ID."
+        },
+        "pinned": {
+          "type": "boolean",
+          "description": "Whether this memory is prioritized during contextual retrieval."
+        },
+        "approved": {
+          "type": "boolean",
+          "description": "Whether the user explicitly approved this memory for AI context."
+        },
+        "clientUpdatedAtMs": {
+          "type": "integer",
+          "description": "Client epoch milliseconds for sorting."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "content",
+        "category",
+        "sourceModeId",
+        "pinned",
+        "approved",
+        "clientUpdatedAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudModeInstruction": {
+      "title": "CloudModeInstruction",
+      "description": "User-defined custom instruction override for a specific specialized AI mode.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "modeId": {
+          "type": "string",
+          "description": "Target specialized AI mode ID."
+        },
+        "customInstruction": {
+          "type": "string",
+          "description": "Custom instruction appended to the mode's system prompt (0-600 chars)."
+        },
+        "responseTone": {
+          "type": "string",
+          "enum": ["BALANCED", "CONCISE", "DETAILED", "SOCRATIC"],
+          "description": "Preferred response cadence for this mode."
+        },
+        "clientUpdatedAtMs": {
+          "type": "integer",
+          "description": "Client epoch milliseconds."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "modeId",
+        "customInstruction",
+        "responseTone",
+        "clientUpdatedAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Owner-isolated profile and quota summary."
+    },
+    "/users/{userId}/conversations/{conversationId}": {
+      "schema": {
+        "$ref": "#/entities/CloudConversation"
+      },
+      "description": "Owner-isolated chat conversation headers."
+    },
+    "/users/{userId}/conversations/{conversationId}/messages/{messageId}": {
+      "schema": {
+        "$ref": "#/entities/CloudMessage"
+      },
+      "description": "Owner-isolated chat messages for each conversation."
+    },
+    "/users/{userId}/usage_logs/{logId}": {
+      "schema": {
+        "$ref": "#/entities/CloudUsageLog"
+      },
+      "description": "Owner-isolated AI request telemetry logs."
+    },
+    "/users/{userId}/memories/{memoryId}": {
+      "schema": {
+        "$ref": "#/entities/CloudMemory"
+      },
+      "description": "Owner-isolated, user-consented personal memories."
+    },
+    "/users/{userId}/mode_instructions/{modeId}": {
+      "schema": {
+        "$ref": "#/entities/CloudModeInstruction"
+      },
+      "description": "Owner-isolated per-mode custom AI instructions."
+    }
+  }
+}

@@ -34,6 +34,7 @@ data class AiMode(
   val systemInstructionSummary: String,
   val starterPrompts: List<String>,
   val accentIndex: Int, // 0 = primary violet, 1 = secondary blue, 2 = tertiary aurora
+  val routingDirective: String = systemInstructionSummary,
 )
 
 object SpecializedModes {
@@ -226,12 +227,12 @@ data class RoadmapPhase(
 
 val DevelopmentRoadmap = listOf(
   RoadmapPhase(1, "UI, Navigation & Theme System", "Premium Dark/Light themes, 19+ screens, bottom nav & adaptive rail, localization + RTL, DataStore persistence.", PhaseStatus.COMPLETE),
-  RoadmapPhase(2, "Real Gemini AI Chat", "Firebase AI Logic streaming responses, context history, markdown/code rendering, stop/regenerate & feedback.", PhaseStatus.NEXT),
-  RoadmapPhase(3, "Firebase Auth & Firestore", "Google Sign-In via Credential Manager, zero-trust Firestore collections, security rules & usage logging.", PhaseStatus.PLANNED),
-  RoadmapPhase(4, "Voice & Image Understanding", "Microphone permission flow, Speech-to-Text, Text-to-Speech, Photo Picker & multimodal Gemini vision.", PhaseStatus.PLANNED),
-  RoadmapPhase(5, "Document Processing & Web Research", "Safe file validation, PDF/Office/CSV parsing, grounded web search citations & source comparison.", PhaseStatus.PLANNED),
-  RoadmapPhase(6, "Memory & Specialized Modes", "User-consented persistent memory retrieval, PII guardrails, and per-mode system instruction routing.", PhaseStatus.PLANNED),
-  RoadmapPhase(7, "Security, Testing & Deployment", "Firestore rules emulator suite, rate limits, CUJ regression tests, and release readiness.", PhaseStatus.PLANNED),
+  RoadmapPhase(2, "Real Gemini AI Chat", "Firebase AI Logic streaming, Room offline chat persistence, offline outbox queue, Markdown/code/tables/math, stop/regenerate/edit & feedback.", PhaseStatus.COMPLETE),
+  RoadmapPhase(3, "Firebase Auth & Firestore", "Google Sign-In via Credential Manager, zero-trust Firestore collections, security rules & usage logging.", PhaseStatus.COMPLETE),
+  RoadmapPhase(4, "Voice & Image Understanding", "Microphone permission flow, Speech-to-Text, Text-to-Speech, Photo Picker & multimodal Gemini vision.", PhaseStatus.COMPLETE),
+  RoadmapPhase(5, "Document Processing & Web Research", "Safe file validation, PDF/Office/CSV parsing, grounded web search citations & source comparison.", PhaseStatus.COMPLETE),
+  RoadmapPhase(6, "Memory & Specialized Modes", "User-consented persistent memory retrieval, PII guardrails, and per-mode system instruction routing.", PhaseStatus.COMPLETE),
+  RoadmapPhase(7, "Security, Testing & Deployment", "Firestore rules emulator suite, rate limits, CUJ regression tests, and release readiness.", PhaseStatus.NEXT),
 )
 
 @Immutable

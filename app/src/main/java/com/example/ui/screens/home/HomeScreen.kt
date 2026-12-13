@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.DarkMode
@@ -37,6 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.core.data.local.ConversationEntity
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.LocalAppStrings
 import com.example.core.model.AiMode
@@ -59,20 +62,24 @@ import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.TasleemSurfaceCard
 import com.example.ui.components.accentPairForIndex
+import com.example.ui.screens.chat.ConnectivityBadge
 import com.example.ui.theme.TasleemThemeTokens
 
 @Composable
 fun HomeDashboardScreen(
   currentLanguage: AppLanguage,
   isDarkTheme: Boolean,
+  isOnline: Boolean,
+  recentConversations: List<ConversationEntity>,
   onToggleTheme: () -> Unit,
   onOpenLanguageSettings: () -> Unit,
-  onOpenChat: (modeId: String, prompt: String) -> Unit,
+  onOpenChat: (conversationId: String?, modeId: String, prompt: String) -> Unit,
   onOpenVoice: () -> Unit,
   onOpenImageStudio: () -> Unit,
   onOpenDocumentStudio: () -> Unit,
   onOpenResearch: () -> Unit,
   onOpenExplore: () -> Unit,
+  onOpenChats: () -> Unit,
   onOpenRoadmap: () -> Unit,
 ) {
   val strings = LocalAppStrings.current
@@ -105,24 +112,30 @@ fun HomeDashboardScreen(
                 .size(38.dp)
                 .clip(RoundedCornerShape(12.dp)),
             )
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
               Text(
                 text = strings.appName,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
               )
-              Surface(
-                onClick = onOpenRoadmap,
-                shape = RoundedCornerShape(99.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
-                modifier = Modifier.testTag("home_phase_pill"),
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
               ) {
-                Text(
-                  text = "PHASE 1 • UI READY",
-                  style = MaterialTheme.typography.labelSmall,
-                  color = MaterialTheme.colorScheme.primary,
-                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                )
+                Surface(
+                  onClick = onOpenRoadmap,
+                  shape = RoundedCornerShape(99.dp),
+                  color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                  modifier = Modifier.testTag("home_phase_pill"),
+                ) {
+                  Text(
+                    text = "CLOUD SYNC • GEMINI",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                  )
+                }
+                ConnectivityBadge(isOnline = isOnline)
               }
             }
           }
@@ -169,7 +182,7 @@ fun HomeDashboardScreen(
       // Hero Prompt Card
       item {
         Surface(
-          onClick = { onOpenChat("general", "") },
+          onClick = { onOpenChat(null, "general", "") },
           shape = RoundedCornerShape(26.dp),
           border = BorderStroke(1.2.dp, ext.cardBorderHighlight),
           modifier = Modifier
@@ -205,7 +218,7 @@ fun HomeDashboardScreen(
                 color = Color.White,
               )
               Text(
-                text = strings.greetingSubtitle,
+                text = if (isOnline) strings.greetingSubtitle else "Offline mode active — browse saved chats or queue a prompt for Gemini",
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color(0xFFC8D2F0),
               )
@@ -270,7 +283,7 @@ fun HomeDashboardScreen(
           ) {
             StudioQuickTile(
               title = strings.voiceStudio,
-              subtitle = "STT & TTS live UI",
+              subtitle = "Live STT & TTS",
               icon = Icons.Rounded.GraphicEq,
               accentIndex = 0,
               testTag = "home_studio_voice",
@@ -279,7 +292,7 @@ fun HomeDashboardScreen(
             )
             StudioQuickTile(
               title = strings.imageStudio,
-              subtitle = "Vision & OCR",
+              subtitle = "Camera & Gemini Vision",
               icon = Icons.Rounded.ImageSearch,
               accentIndex = 1,
               testTag = "home_studio_image",
@@ -293,7 +306,7 @@ fun HomeDashboardScreen(
           ) {
             StudioQuickTile(
               title = strings.documentStudio,
-              subtitle = "PDF, DOCX, CSV",
+              subtitle = "Safe Parse & AI Q&A",
               icon = Icons.Rounded.Description,
               accentIndex = 2,
               testTag = "home_studio_docs",
@@ -302,7 +315,7 @@ fun HomeDashboardScreen(
             )
             StudioQuickTile(
               title = strings.researchWorkspace,
-              subtitle = "Cited web search",
+              subtitle = "Live Search & Citations",
               icon = Icons.Rounded.Public,
               accentIndex = 1,
               testTag = "home_studio_research",
@@ -328,25 +341,81 @@ fun HomeDashboardScreen(
             items(SpecializedModes.all.take(6), key = { it.id }) { mode ->
               CompactModeCard(
                 mode = mode,
-                onClick = { onOpenChat(mode.id, "") },
+                onClick = { onOpenChat(null, mode.id, "") },
               )
             }
           }
         }
       }
 
-      // Recent Activity empty state
+      // Recent Activity
       item {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          SectionHeader(title = strings.recentActivity)
+        SectionHeader(
+          title = strings.recentActivity,
+          actionLabel = if (recentConversations.isNotEmpty()) strings.seeAll else null,
+          onAction = if (recentConversations.isNotEmpty()) onOpenChats else null,
+        )
+      }
+
+      if (recentConversations.isEmpty()) {
+        item {
           EmptyStateCard(
             icon = Icons.Rounded.ChatBubbleOutline,
             title = strings.noRecentChatsTitle,
             description = strings.noRecentChatsBody,
             actionLabel = strings.startNewChat,
             actionTestTag = "home_new_chat_button",
-            onAction = { onOpenChat("general", "") },
+            onAction = { onOpenChat(null, "general", "") },
           )
+        }
+      } else {
+        items(recentConversations.take(4), key = { it.id }) { conv ->
+          val mode = remember(conv.modeId) { SpecializedModes.findById(conv.modeId) }
+          val (accent, accentContainer) = accentPairForIndex(mode.accentIndex)
+          TasleemSurfaceCard(
+            onClick = { onOpenChat(conv.id, conv.modeId, "") },
+            cornerRadius = 16.dp,
+            contentPadding = PaddingValues(14.dp),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+              Box(
+                modifier = Modifier
+                  .size(36.dp)
+                  .clip(RoundedCornerShape(10.dp))
+                  .background(accentContainer.copy(alpha = 0.8f)),
+                contentAlignment = Alignment.Center,
+              ) {
+                Icon(mode.icon, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+              }
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = conv.title,
+                  style = MaterialTheme.typography.titleSmall,
+                  fontWeight = FontWeight.SemiBold,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+                if (conv.lastMessagePreview.isNotBlank()) {
+                  Text(
+                    text = conv.lastMessagePreview,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+              }
+              Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
         }
       }
 

@@ -31,16 +31,61 @@ jobs:
           java-version: "21"
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Accept Android SDK licenses & install API 36.1
         shell: bash
         run: |
-          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          set -e
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK_DIR" ]; then
+            SDK_DIR="$HOME/android-sdk"
+            mkdir -p "$SDK_DIR"
+          fi
+
+          # Ensure Android command-line tools are available if missing
+          SDKMANAGER_BIN="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER_BIN" ]; then
+            for candidate in \
+              "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" \
+              "$SDK_DIR/cmdline-tools/"*/bin/sdkmanager; do
+              if [ -x "$candidate" ]; then
+                SDKMANAGER_BIN="$candidate"
+                break
+              fi
+            done
+          fi
+
+          if [ -z "$SDKMANAGER_BIN" ]; then
+            echo "Downloading Android command-line tools..."
+            mkdir -p "$SDK_DIR/cmdline-tools"
+            curl -fsSL -o /tmp/cmdline-tools.zip \
+              "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip"
+            unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-unpack
+            rm -rf "$SDK_DIR/cmdline-tools/latest"
+            mv /tmp/cmdline-unpack/cmdline-tools "$SDK_DIR/cmdline-tools/latest"
+            rm -rf /tmp/cmdline-tools.zip /tmp/cmdline-unpack
+            SDKMANAGER_BIN="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          fi
+
+          # Pre-accept all standard Android SDK licenses so Gradle never fails
           mkdir -p "$SDK_DIR/licenses"
           printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n8933bad161af4178b1185d1a37fbf41ea5269c55\nd56f5187479451eabf01fb78af6dfcb131a6481e\n" > "$SDK_DIR/licenses/android-sdk-license"
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager "platform-tools" "platforms;android-36.1" "build-tools;36.0.0" || true
+          printf "\n84831b9409646a918e30573bab4c9c91346d8abd\n504667f4c0de7af1a06de9f4b1727b84351f2910\n" > "$SDK_DIR/licenses/android-sdk-preview-license"
+          printf "\n33b6a2b64607f11b759f320ef9dff4ae5c47d97a\nd975f751698a77b662f1254ddbeed3901e976f5a\n" > "$SDK_DIR/licenses/google-gdk-license"
+
+          if [ -x "$SDKMANAGER_BIN" ]; then
+            yes | "$SDKMANAGER_BIN" --sdk_root="$SDK_DIR" --licenses > /dev/null 2>&1 || true
+            "$SDKMANAGER_BIN" --sdk_root="$SDK_DIR" \
+              "platform-tools" \
+              "platforms;android-36.1" \
+              "build-tools;36.0.0" || true
+          fi
+
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "$SDK_DIR/platform-tools" >> "$GITHUB_PATH"
+          if [ -d "$SDK_DIR/cmdline-tools/latest/bin" ]; then
+            echo "$SDK_DIR/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          fi
+          echo "Android SDK configured at: $SDK_DIR"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4

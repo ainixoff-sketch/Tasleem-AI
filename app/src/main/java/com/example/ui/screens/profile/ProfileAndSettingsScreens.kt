@@ -22,14 +22,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.LightMode
-import androidx.compose.material.icons.rounded.Login
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -144,7 +144,7 @@ fun ProfileScreen(
               .fillMaxWidth()
               .testTag("profile_open_auth_button"),
           ) {
-            Icon(Icons.Rounded.Login, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(Icons.AutoMirrored.Rounded.Login, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.size(8.dp))
             Text("${strings.signIn} / ${strings.register}")
           }
@@ -197,7 +197,7 @@ fun ProfileScreen(
             )
             HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
             SettingNavRow(
-              icon = Icons.Rounded.HelpOutline,
+              icon = Icons.AutoMirrored.Rounded.HelpOutline,
               title = strings.helpSupportTitle,
               subtitle = "Phase 1–7 roadmap & FAQs",
               testTag = "profile_help_row",

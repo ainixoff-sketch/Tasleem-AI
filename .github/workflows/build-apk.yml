@@ -1,0 +1,152 @@
+name: Build Android APK
+
+on:
+  push:
+    branches:
+      - "**"
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Build Tasleem AI APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK licenses & install API 36.1
+        shell: bash
+        run: |
+          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          mkdir -p "$SDK_DIR/licenses"
+          printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n8933bad161af4178b1185d1a37fbf41ea5269c55\nd56f5187479451eabf01fb78af6dfcb131a6481e\n" > "$SDK_DIR/licenses/android-sdk-license"
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platform-tools" "platforms;android-36.1" "build-tools;36.0.0" || true
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Restore debug keystore
+        run: |
+          if [ ! -f debug.keystore ]; then
+            if [ -f debug.keystore.base64 ]; then
+              base64 -di debug.keystore.base64 > debug.keystore
+            else
+              keytool -genkeypair -v -keystore debug.keystore \
+                -storepass android -alias androiddebugkey -keypass android \
+                -keyalg RSA -keysize 2048 -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
+            fi
+          fi
+
+      - name: Restore optional google-services.json & .env from secrets
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          fi
+          if [ -n "$GEMINI_API_KEY" ]; then
+            printf 'GEMINI_API_KEY=%s\n' "$GEMINI_API_KEY" > .env
+          fi
+
+      - name: Run Unit Tests
+        run: ./gradlew :app:testDebugUnitTest --tests "com.example.ExampleUnitTest" --no-daemon
+
+      - name: Build Debug APK
+        run: ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Package Debug APK
+        run: |
+          mkdir -p release-artifacts
+          cp app/build/outputs/apk/debug/app-debug.apk release-artifacts/Tasleem-AI-debug.apk
+
+      - name: Upload Debug APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tasleem-AI-debug-apk
+          path: release-artifacts/Tasleem-AI-debug.apk
+          retention-days: 30
+
+      - name: Build Signed Release APK (if release keystore secrets are set)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 -di > my-upload-key.jks
+            export KEYSTORE_PATH="$GITHUB_WORKSPACE/my-upload-key.jks"
+            ./gradlew :app:assembleRelease --no-daemon
+            cp app/build/outputs/apk/release/app-release.apk release-artifacts/Tasleem-AI-release.apk
+          else
+            echo "Release keystore secrets not set — skipping signed release APK (Debug APK was built successfully)."
+          fi
+
+      - name: Upload Release APK Artifact (if built)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tasleem-AI-release-apk
+          path: release-artifacts/Tasleem-AI-release.apk
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Compute Release Tag
+        if: github.event_name != 'pull_request'
+        id: release_meta
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            echo "tag=${{ github.ref_name }}" >> "$GITHUB_OUTPUT"
+            echo "title=Tasleem AI ${{ github.ref_name }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=apk-build-${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+            echo "title=Tasleem AI Build #${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish Direct APK to GitHub Releases
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.release_meta.outputs.tag }}
+          name: ${{ steps.release_meta.outputs.title }}
+          files: release-artifacts/*.apk
+          make_latest: "true"
+          generate_release_notes: true
+
+      - name: Write Direct Download Links to Run Summary
+        if: github.event_name != 'pull_request'
+        run: |
+          {
+            echo "## Tasleem AI APK Ready"
+            echo ""
+            echo "**Direct APK Download (no ZIP needed):**"
+            echo "- [Download Tasleem-AI-debug.apk](https://github.com/${{ github.repository }}/releases/download/${{ steps.release_meta.outputs.tag }}/Tasleem-AI-debug.apk)"
+            if [ -f release-artifacts/Tasleem-AI-release.apk ]; then
+              echo "- [Download Tasleem-AI-release.apk](https://github.com/${{ github.repository }}/releases/download/${{ steps.release_meta.outputs.tag }}/Tasleem-AI-release.apk)"
+            fi
+            echo ""
+            echo "Or open **Releases -> Latest** in your repository sidebar."
+          } >> "$GITHUB_STEP_SUMMARY"
